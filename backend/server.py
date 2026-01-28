@@ -459,10 +459,26 @@ class BotRunner:
         self._reconnect_backoff_s = 2.0
         self._reconnect_backoff_max_s = 30.0
 
+    def _get_symbol_stats(self, symbol: str) -> SymbolExtremeStats:
+        if symbol not in self._stats_by_symbol:
+            self._stats_by_symbol[symbol] = SymbolExtremeStats()
+        return self._stats_by_symbol[symbol]
+
     def status(self) -> BotStatus:
         st = self._status.model_copy(deep=True)
-        st.avg_extreme_seconds = self._stats.avg()
-        st.reversal_probability = self._stats.probability()
+
+        symbol = st.symbol or ""
+        in_extreme = st.in_extreme or "none"
+
+        avg = 0.0
+        prob = None
+        if symbol and in_extreme in ("oversold", "overbought"):
+            stats = self._get_symbol_stats(symbol).for_kind(in_extreme)  # type: ignore[arg-type]
+            avg = stats.avg()
+            prob = stats.probability()
+
+        st.avg_extreme_seconds = avg
+        st.reversal_probability = prob
         return st
 
     def running(self) -> bool:
