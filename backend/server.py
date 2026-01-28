@@ -812,7 +812,7 @@ async def api_bot_stop(_: Dict[str, Any] = Depends(get_current_user)) -> Dict[st
 
 
 @fastapi_app.get("/api/trades")
-async def api_trades(limit: int = 50) -> Dict[str, Any]:
+async def api_trades(limit: int = 50, _: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
     if mongo_db is None:
         return {"items": []}
     limit = max(1, min(int(limit), 200))
