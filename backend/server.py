@@ -832,7 +832,14 @@ class BotRunner:
     async def _execute_trade(self, ws: DerivWS, settings: StrategySettings, direction: Direction) -> None:
         try:
             bal, currency = await ws.get_balance()
-            stake = max(0.35, bal * (float(settings.stake_percent) / 100.0))  # small floor
+
+            if settings.stake_mode == "fixed":
+                stake = float(settings.stake_fixed_amount)
+            else:
+                stake = bal * (float(settings.stake_percent) / 100.0)
+
+            # Deriv often has a minimum stake; keep a small floor to avoid rejection
+            stake = max(0.35, float(stake))
 
             trade = TradeRecord(
                 symbol=settings.symbol,
