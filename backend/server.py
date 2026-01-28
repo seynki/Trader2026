@@ -630,7 +630,7 @@ class BotRunner:
         await self.db.trades.update_one({"_id": trade_id}, {"$set": patch})
 
     def _update_extreme_state(self, now: float, wr: float, settings: StrategySettings) -> None:
-        kind: Literal["oversold", "overbought", "none"]
+        kind: ExtremeKind
         if wr <= settings.oversold_level:
             kind = "oversold"
         elif wr >= settings.overbought_level:
@@ -639,10 +639,12 @@ class BotRunner:
             kind = "none"
 
         if kind != self._extreme_kind:
-            # closing previous extreme episode
+            # closing previous extreme episode: record duration to previous kind stats
             if self._extreme_kind in ("oversold", "overbought") and self._extreme_started_at is not None:
                 dur = max(0.0, now - self._extreme_started_at)
-                self._stats.durations.append(dur)
+                symbol = settings.symbol
+                self._get_symbol_stats(symbol).for_kind(self._extreme_kind).durations.append(dur)
+
             # starting new
             self._extreme_kind = kind
             self._extreme_started_at = now if kind != "none" else None
