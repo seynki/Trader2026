@@ -1087,12 +1087,30 @@ async def api_get_settings(_: Dict[str, Any] = Depends(get_current_user)) -> Str
 
 @fastapi_app.put("/api/settings", response_model=StrategySettings)
 async def api_put_settings(settings: StrategySettings, _: Dict[str, Any] = Depends(get_current_user)) -> StrategySettings:
-    if settings.stake_percent <= 0 or settings.stake_percent > 50:
-        raise HTTPException(400, "stake_percent must be between 0 and 50")
+    # stake validation
+    if settings.stake_mode not in ("percent_balance", "fixed"):
+        raise HTTPException(400, "stake_mode must be percent_balance or fixed")
+
+    if settings.stake_mode == "percent_balance":
+        if settings.stake_percent <= 0 or settings.stake_percent > 50:
+            raise HTTPException(400, "stake_percent must be between 0 and 50")
+    else:
+        if settings.stake_fixed_amount <= 0:
+            raise HTTPException(400, "stake_fixed_amount must be > 0")
+
+    # duration validation
     if settings.duration <= 0:
         raise HTTPException(400, "duration must be > 0")
+
+    # indicator validation
     if settings.wr_period_ticks < 5 or settings.wr_period_ticks > 500:
         raise HTTPException(400, "wr_period_ticks out of range")
+
+    # probability validation
+    if settings.prob_threshold < 0 or settings.prob_threshold > 1:
+        raise HTTPException(400, "prob_threshold must be between 0 and 1")
+    if settings.min_trades_for_prob < 0 or settings.min_trades_for_prob > 200:
+        raise HTTPException(400, "min_trades_for_prob out of range")
 
     await upsert_settings(settings)
     return settings
