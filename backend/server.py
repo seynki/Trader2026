@@ -599,7 +599,7 @@ async def upsert_credentials(creds: DerivCredentials) -> None:
 
 
 async def get_credentials() -> DerivCredentials:
-    if not mongo_db:
+    if mongo_db is None:
         return DerivCredentials(app_id=DERIV_APP_ID, api_token=DERIV_API_TOKEN, account_type="demo")
     doc = await mongo_db.credentials.find_one({"_id": "creds_default"})
     if not doc:
