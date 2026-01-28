@@ -119,6 +119,14 @@ class TradeRecord(BaseModel):
     proposal_id: Optional[str] = None
     contract_id: Optional[int] = None
 
+    status: str = "opened"  # opened|settled|error
+    profit: Optional[float] = None
+    buy_price: Optional[float] = None
+    payout: Optional[float] = None
+
+    raw: Dict[str, Any] = Field(default_factory=dict)
+
+
 # -------------------------
 # Auth models
 # -------------------------
@@ -142,15 +150,6 @@ class UserPublic(BaseModel):
     id: str
     email: str
     created_at_ms: int
-
-
-
-    status: str = "opened"  # opened|settled|error
-    profit: Optional[float] = None
-    buy_price: Optional[float] = None
-    payout: Optional[float] = None
-
-    raw: Dict[str, Any] = Field(default_factory=dict)
 
 
 # -------------------------
