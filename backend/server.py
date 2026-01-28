@@ -241,7 +241,7 @@ async def _get_user_by_email(db, email: str) -> Optional[Dict[str, Any]]:
 
 
 async def _get_user_by_id(db, user_id: str) -> Optional[Dict[str, Any]]:
-    if not db:
+    if db is None:
         return None
     return await db.users.find_one({"_id": user_id})
 
