@@ -457,7 +457,7 @@ class BotRunner:
         return state
 
     async def _save_bot_state(self, *, should_run: bool, settings_snapshot: StrategySettings) -> None:
-        if not self.db:
+        if self.db is None:
             return
         state = BotState(
             should_run=bool(should_run),
