@@ -509,7 +509,7 @@ class BotRunner:
         await self._save_bot_state(should_run=False, settings_snapshot=settings)
 
     async def _save_trade(self, trade: TradeRecord) -> None:
-        if not self.db:
+        if self.db is None:
             return
         doc = trade.model_dump()
         doc["_id"] = doc["id"]
