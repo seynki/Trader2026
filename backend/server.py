@@ -763,7 +763,7 @@ async def api_get_credentials(_: Dict[str, Any] = Depends(get_current_user)) -> 
 
 
 @fastapi_app.put("/api/credentials", response_model=DerivCredentials)
-async def api_put_credentials(creds: DerivCredentials) -> DerivCredentials:
+async def api_put_credentials(creds: DerivCredentials, _: Dict[str, Any] = Depends(get_current_user)) -> DerivCredentials:
     if creds.account_type != "demo":
         raise HTTPException(400, "For now only demo is enabled")
     if not creds.app_id:
