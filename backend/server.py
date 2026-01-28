@@ -143,6 +143,27 @@ class LoginRequest(BaseModel):
 
 class TokenResponse(BaseModel):
     access_token: str
+
+
+class BotState(BaseModel):
+    id: str = Field(default_factory=lambda: "bot_state_default")
+    updated_at_ms: int = Field(default_factory=lambda: int(time.time() * 1000))
+
+    should_run: bool = False
+    settings_snapshot: StrategySettings = Field(default_factory=StrategySettings)
+
+    prices: List[float] = Field(default_factory=list)
+    tick_times: List[int] = Field(default_factory=list)
+
+    extreme_durations: List[float] = Field(default_factory=list)
+    stats_successes: int = 0
+    stats_total: int = 0
+
+    last_trade_at: float = 0.0
+    active_contract_id: Optional[int] = None
+    active_trade_id: Optional[str] = None
+
+
     token_type: str = "bearer"
 
 
