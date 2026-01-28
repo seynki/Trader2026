@@ -331,6 +331,60 @@ async def get_current_user(
 
     async def recv(self) -> Dict[str, Any]:
         if not self.ws:
+
+    async def _save_bot_state(self, *, should_run: bool) -> None:
+        if not self.db:
+            return
+        settings = await get_settings()
+        state = {
+            "_id": "bot_state_default",
+            "id": "bot_state_default",
+            "updated_at_ms": int(time.time() * 1000),
+            "should_run": bool(should_run),
+            "settings_snapshot": settings.model_dump(),
+            "prices": list(self._prices),
+            "tick_times": list(self._tick_times),
+            "extreme_durations": list(self._stats.durations),
+            "stats_successes": int(self._stats.successes),
+            "stats_total": int(self._stats.total),
+            "last_trade_at": float(self._last_trade_at),
+            "active_contract_id": self._status.active_contract_id,
+            "active_trade_id": self._active_trade_id,
+        }
+        await self.db.bot_state.update_one({"_id": state["_id"]}, {"$set": state}, upsert=True)
+
+    async def hydrate_from_state(self) -> None:
+        if not self.db:
+            return
+        doc = await self.db.bot_state.find_one({"_id": "bot_state_default"})
+        if not doc:
+            return
+        # hydrate buffers/stats (best-effort)
+        try:
+            self._prices.clear()
+            for p in (doc.get("prices") or []):
+                if isinstance(p, (int, float)):
+                    self._prices.append(float(p))
+
+            self._tick_times.clear()
+            for t in (doc.get("tick_times") or []):
+                if isinstance(t, (int, float)):
+                    self._tick_times.append(int(t))
+
+            self._stats.durations.clear()
+            for d in (doc.get("extreme_durations") or []):
+                if isinstance(d, (int, float)):
+                    self._stats.durations.append(float(d))
+
+            self._stats.successes = int(doc.get("stats_successes") or 0)
+            self._stats.total = int(doc.get("stats_total") or 0)
+            self._last_trade_at = float(doc.get("last_trade_at") or 0.0)
+            self._active_trade_id = doc.get("active_trade_id")
+            self._status.active_contract_id = doc.get("active_contract_id")
+        except Exception:
+            logger.exception("Failed to hydrate bot state")
+
+
             raise RuntimeError("WebSocket not connected")
         msg = await self.ws.recv()
         return json.loads(msg)
