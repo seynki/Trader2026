@@ -714,108 +714,120 @@ class BotRunner:
         self._status.symbol = settings.symbol
         self._status.last_error = None
 
-        ws = DerivWS(creds.app_id, creds.api_token)
+        backoff = self._reconnect_backoff_s
 
-        try:
-            await ws.connect()
-            await ws.authorize()
-            self._status.connected = True
-            await ws.subscribe_ticks(settings.symbol)
+        while not self._stop_event.is_set():
+            ws = DerivWS(creds.app_id, creds.api_token)
+            try:
+                await ws.connect()
+                await ws.authorize()
+                self._status.connected = True
+                backoff = self._reconnect_backoff_s
 
-            # if resuming and we had an active contract, subscribe to it again
-            if self._status.active_contract_id is not None:
-                try:
-                    await ws.subscribe_open_contract(int(self._status.active_contract_id))
-                except Exception:
-                    logger.exception("Failed to re-subscribe open contract")
+                await ws.subscribe_ticks(settings.symbol)
 
-            while not self._stop_event.is_set():
-                msg = await ws.recv()
+                # if resuming and we had an active contract, subscribe to it again
+                if self._status.active_contract_id is not None:
+                    try:
+                        await ws.subscribe_open_contract(int(self._status.active_contract_id))
+                    except Exception:
+                        logger.exception("Failed to re-subscribe open contract")
 
-                if msg.get("msg_type") == "tick":
-                    tick = msg.get("tick", {})
-                    quote = _safe_float(tick.get("quote"))
-                    epoch = tick.get("epoch")
-                    if quote is None or epoch is None:
-                        continue
+                while not self._stop_event.is_set():
+                    msg = await ws.recv()
 
-                    self._prices.append(float(quote))
-                    self._tick_times.append(int(epoch))
+                    if msg.get("msg_type") == "tick":
+                        tick = msg.get("tick", {})
+                        quote = _safe_float(tick.get("quote"))
+                        epoch = tick.get("epoch")
+                        if quote is None or epoch is None:
+                            continue
 
-                    self._status.last_price = float(quote)
-                    self._status.last_tick_epoch = int(epoch)
+                        self._prices.append(float(quote))
+                        self._tick_times.append(int(epoch))
 
-                    # compute indicators
-                    if len(self._prices) >= settings.wr_period_ticks:
-                        wr = williams_r(list(self._prices)[-settings.wr_period_ticks :])
-                        self._status.wr = wr
-                        if wr is not None:
-                            self._update_extreme_state(time.time(), wr, settings)
+                        self._status.last_price = float(quote)
+                        self._status.last_tick_epoch = int(epoch)
 
-                    if len(self._prices) >= settings.trend_window_ticks:
-                        tr = trend_direction(list(self._prices)[-settings.trend_window_ticks :])
-                        self._status.trend = tr
+                        # compute indicators
+                        if len(self._prices) >= settings.wr_period_ticks:
+                            wr = williams_r(list(self._prices)[-settings.wr_period_ticks :])
+                            self._status.wr = wr
+                            if wr is not None:
+                                self._update_extreme_state(time.time(), wr, settings)
 
-                    # compute signal
-                    if self._can_trade(time.time(), settings):
-                        sig = self._compute_signal(settings)
-                        if sig:
-                            direction, reason = sig
-                            self._status.last_signal = reason
-                            await self._execute_trade(ws, settings, direction)
+                        if len(self._prices) >= settings.trend_window_ticks:
+                            tr = trend_direction(list(self._prices)[-settings.trend_window_ticks :])
+                            self._status.trend = tr
 
-                    # periodic state persistence
-                    now = time.time()
-                    if now - self._last_state_save_at >= self._save_state_every_s:
-                        self._last_state_save_at = now
-                        await self._save_bot_state(should_run=True, settings_snapshot=settings)
+                        # compute signal
+                        if self._can_trade(time.time(), settings):
+                            sig = self._compute_signal(settings)
+                            if sig:
+                                direction, reason = sig
+                                self._status.last_signal = reason
+                                await self._execute_trade(ws, settings, direction)
 
-                # handle contract updates
-                if msg.get("msg_type") == "proposal_open_contract":
-                    poc = msg.get("proposal_open_contract", {})
-                    contract_id = poc.get("contract_id")
-                    if contract_id and self._status.active_contract_id == contract_id:
-                        status = poc.get("status")
-                        self._status.active_contract_status = str(status) if status else None
-                        if poc.get("is_sold") or poc.get("is_expired"):
-                            profit = _safe_float(poc.get("profit"))
-                            self._status.active_contract_id = None
-                            self._status.active_contract_status = None
-
-                            # update stats based on outcome
-                            self._stats.total += 1
-                            if profit is not None and profit > 0:
-                                self._stats.successes += 1
-
-                            # persist
-                            await self._update_trade(
-                                self._active_trade_id or "",
-                                {
-                                    "status": "settled",
-                                    "profit": profit,
-                                    "buy_price": _safe_float(poc.get("buy_price")),
-                                    "payout": _safe_float(poc.get("payout")),
-                                    "raw": poc,
-                                },
-                            )
-
+                        # periodic state persistence
+                        now = time.time()
+                        if now - self._last_state_save_at >= self._save_state_every_s:
+                            self._last_state_save_at = now
                             await self._save_bot_state(should_run=True, settings_snapshot=settings)
 
-        except Exception as e:
-            logger.exception("Bot error")
-            self._status.last_error = str(e)
-            # keep should_run=True so it can auto-resume on restart
-            try:
-                await self._save_bot_state(should_run=True, settings_snapshot=settings)
-            except Exception:
-                pass
-        finally:
-            try:
-                await ws.close()
-            except Exception:
-                pass
-            self._status.connected = False
-            self._status.running = False
+                    # handle contract updates
+                    if msg.get("msg_type") == "proposal_open_contract":
+                        poc = msg.get("proposal_open_contract", {})
+                        contract_id = poc.get("contract_id")
+                        if contract_id and self._status.active_contract_id == contract_id:
+                            status = poc.get("status")
+                            self._status.active_contract_status = str(status) if status else None
+                            if poc.get("is_sold") or poc.get("is_expired"):
+                                profit = _safe_float(poc.get("profit"))
+                                self._status.active_contract_id = None
+                                self._status.active_contract_status = None
+
+                                # update stats based on outcome (probabilistic learning)
+                                self._get_symbol_stats(settings.symbol).for_kind(self._active_trade_extreme_kind).total += 1
+                                if profit is not None and profit > 0:
+                                    self._get_symbol_stats(settings.symbol).for_kind(self._active_trade_extreme_kind).successes += 1
+
+                                # persist
+                                await self._update_trade(
+                                    self._active_trade_id or "",
+                                    {
+                                        "status": "settled",
+                                        "profit": profit,
+                                        "buy_price": _safe_float(poc.get("buy_price")),
+                                        "payout": _safe_float(poc.get("payout")),
+                                        "raw": poc,
+                                    },
+                                )
+
+                                await self._save_bot_state(should_run=True, settings_snapshot=settings)
+
+            except Exception as e:
+                # keep should_run=True so it can auto-resume and also reconnect automatically
+                logger.exception("Bot error (will reconnect if should_run)")
+                self._status.last_error = str(e)
+                self._status.connected = False
+                try:
+                    await self._save_bot_state(should_run=True, settings_snapshot=settings)
+                except Exception:
+                    pass
+
+                # backoff before reconnect
+                if not self._stop_event.is_set():
+                    await asyncio.sleep(backoff)
+                    backoff = min(backoff * 1.8, self._reconnect_backoff_max_s)
+
+            finally:
+                try:
+                    await ws.close()
+                except Exception:
+                    pass
+                self._status.connected = False
+
+        self._status.running = False
 
     async def _execute_trade(self, ws: DerivWS, settings: StrategySettings, direction: Direction) -> None:
         try:
