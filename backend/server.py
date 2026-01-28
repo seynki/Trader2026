@@ -573,7 +573,7 @@ async def _shutdown() -> None:
 
 
 async def upsert_settings(settings: StrategySettings) -> None:
-    if not mongo_db:
+    if mongo_db is None:
         return
     doc = settings.model_dump()
     doc["_id"] = doc["id"]
