@@ -100,9 +100,12 @@ export default function App() {
   useEffect(() => {
     const id = setInterval(async () => {
       try {
-        const st = await apiGet('/api/bot/status');
+        if (!getStoredToken()) return;
+        const st = await api.getBotStatus();
         setStatus(st);
-        const t = await apiGet('/api/trades?limit=25');
+        const bs = await api.getBotState();
+        setBotState(bs);
+        const t = await api.trades(25);
         setTrades(t.items || []);
       } catch (e) {
         // keep UI stable; show only when user interacts
