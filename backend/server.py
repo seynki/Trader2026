@@ -119,6 +119,32 @@ class TradeRecord(BaseModel):
     proposal_id: Optional[str] = None
     contract_id: Optional[int] = None
 
+# -------------------------
+# Auth models
+# -------------------------
+
+class RegisterRequest(BaseModel):
+    email: str
+    password: str
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+
+
+class UserPublic(BaseModel):
+    id: str
+    email: str
+    created_at_ms: int
+
+
+
     status: str = "opened"  # opened|settled|error
     profit: Optional[float] = None
     buy_price: Optional[float] = None
