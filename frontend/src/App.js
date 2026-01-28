@@ -40,17 +40,32 @@ export default function App() {
 
   const [durationValue, setDurationValue] = useState('');
   const [durationUnit, setDurationUnit] = useState('t');
+
+  const [stakeMode, setStakeMode] = useState('percent_balance'); // percent_balance|fixed
   const [stakePercent, setStakePercent] = useState('');
+  const [stakeFixed, setStakeFixed] = useState('');
+
+  const [probThreshold, setProbThreshold] = useState('75');
 
   const canSave = useMemo(() => {
     if (!settings) return false;
     const dur = Number(durationValue);
-    const stake = Number(stakePercent);
     if (!Number.isFinite(dur) || dur <= 0) return false;
     if (!['t', 's', 'm'].includes(durationUnit)) return false;
-    if (!Number.isFinite(stake) || stake <= 0 || stake > 50) return false;
+
+    const pt = Number(probThreshold);
+    if (!Number.isFinite(pt) || pt < 0 || pt > 100) return false;
+
+    if (stakeMode === 'fixed') {
+      const fixed = Number(stakeFixed);
+      if (!Number.isFinite(fixed) || fixed <= 0) return false;
+    } else {
+      const stake = Number(stakePercent);
+      if (!Number.isFinite(stake) || stake <= 0 || stake > 50) return false;
+    }
+
     return true;
-  }, [settings, durationValue, durationUnit, stakePercent]);
+  }, [settings, durationValue, durationUnit, stakeMode, stakePercent, stakeFixed, probThreshold]);
 
   const botRunning = !!status?.running;
 
