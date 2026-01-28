@@ -656,7 +656,6 @@ async def _startup() -> None:
         await mongo_db.credentials.create_index("_id")
         await mongo_db.trades.create_index("created_at_ms")
         await mongo_db.users.create_index("email", unique=True)
-        await mongo_db.users.create_index("email", unique=True)
 
 
     bot_runner = BotRunner(mongo_db)
