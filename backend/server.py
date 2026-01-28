@@ -739,7 +739,7 @@ async def api_get_settings(_: Dict[str, Any] = Depends(get_current_user)) -> Str
 
 
 @fastapi_app.put("/api/settings", response_model=StrategySettings)
-async def api_put_settings(settings: StrategySettings) -> StrategySettings:
+async def api_put_settings(settings: StrategySettings, _: Dict[str, Any] = Depends(get_current_user)) -> StrategySettings:
     # basic validation
     if settings.stake_percent <= 0 or settings.stake_percent > 50:
         raise HTTPException(400, "stake_percent must be between 0 and 50")
