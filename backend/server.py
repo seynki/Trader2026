@@ -29,6 +29,8 @@ logging.basicConfig(level=logging.INFO)
 
 MONGO_URL = os.environ.get("MONGO_URL")
 if not MONGO_URL:
+    logger.warning("MONGO_URL not set; MongoDB features may not work.")
+
 JWT_SECRET = os.environ.get("JWT_SECRET", "")
 JWT_EXPIRE_MINUTES = int(os.environ.get("JWT_EXPIRE_MINUTES", "720"))
 if not JWT_SECRET:
@@ -36,9 +38,6 @@ if not JWT_SECRET:
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 http_bearer = HTTPBearer(auto_error=False)
-
-
-    logger.warning("MONGO_URL not set; MongoDB features may not work.")
 
 DERIV_APP_ID = os.environ.get("DERIV_APP_ID", "")
 DERIV_API_TOKEN = os.environ.get("DERIV_API_TOKEN", "")
