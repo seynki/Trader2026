@@ -89,7 +89,12 @@ export default function App() {
 
       setDurationValue(String(s.duration));
       setDurationUnit(s.duration_unit);
+
+      setStakeMode(s.stake_mode || 'percent_balance');
       setStakePercent(String(s.stake_percent));
+      setStakeFixed(String(s.stake_fixed_amount));
+
+      setProbThreshold(String(Math.round((s.prob_threshold ?? 0.75) * 100)));
     } catch (e) {
       setError(String(e.message || e));
     } finally {
