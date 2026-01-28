@@ -294,21 +294,19 @@ export default function App() {
           <div className="subtitle" data-testid="app-subtitle">
             Bot de Rise/Fall (Demo) — Estratégia baseada em Williams %R + filtro de reversão
           </div>
+          <div className="hint" data-testid="user-email">Logado como: {user.email}</div>
         </div>
 
         <div className="header-right">
-          <Badge
-            testId="bot-connection-badge"
-            tone={status?.connected ? 'green' : 'red'}
-          >
+          <Badge testId="bot-connection-badge" tone={status?.connected ? 'green' : 'red'}>
             {status?.connected ? 'Conectado' : 'Desconectado'}
           </Badge>
-          <Badge
-            testId="bot-running-badge"
-            tone={botRunning ? 'green' : 'yellow'}
-          >
+          <Badge testId="bot-running-badge" tone={botRunning ? 'green' : 'yellow'}>
             {botRunning ? 'Rodando' : 'Parado'}
           </Badge>
+          <button className="btn btn-ghost" onClick={onLogout} data-testid="logout-button">
+            Sair
+          </button>
         </div>
       </header>
 
