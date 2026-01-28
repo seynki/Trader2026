@@ -83,7 +83,17 @@ export default function App() {
   };
 
   useEffect(() => {
-    loadAll();
+    const token = getStoredToken();
+    if (token) {
+      loadAll();
+    } else {
+      // still load public markets for selection display later
+      api
+        .markets()
+        .then((m) => setMarkets(m.items || []))
+        .catch(() => {});
+      setLoading(false);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
