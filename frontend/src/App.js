@@ -27,9 +27,15 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const [authMode, setAuthMode] = useState('login'); // login|register
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [user, setUser] = useState(null);
+
   const [markets, setMarkets] = useState([]);
   const [settings, setSettings] = useState(null);
   const [status, setStatus] = useState(null);
+  const [botState, setBotState] = useState(null);
   const [trades, setTrades] = useState([]);
 
   const [durationValue, setDurationValue] = useState('');
