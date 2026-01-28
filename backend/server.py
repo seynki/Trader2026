@@ -424,7 +424,7 @@ class BotRunner:
         return self._task is not None and not self._task.done()
 
     async def hydrate_from_state(self) -> Optional[BotState]:
-        if not self.db:
+        if self.db is None:
             return None
         doc = await self.db.bot_state.find_one({"_id": "bot_state_default"})
         if not doc:
