@@ -155,7 +155,7 @@ export default function App() {
   const onChangeSymbol = async (symbol) => {
     setError('');
     try {
-      const saved = await apiPut('/api/settings', { ...settings, symbol });
+      const saved = await api.putSettings({ ...settings, symbol });
       setSettings(saved);
     } catch (e) {
       setError(String(e.message || e));
