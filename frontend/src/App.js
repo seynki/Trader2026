@@ -57,15 +57,19 @@ export default function App() {
   const loadAll = async () => {
     setError('');
     try {
-      const [m, s, st, t] = await Promise.all([
-        apiGet('/api/markets'),
-        apiGet('/api/settings'),
-        apiGet('/api/bot/status'),
-        apiGet('/api/trades?limit=25'),
+      const [m, me, s, st, bs, t] = await Promise.all([
+        api.markets(),
+        api.me(),
+        api.getSettings(),
+        api.getBotStatus(),
+        api.getBotState(),
+        api.trades(25),
       ]);
       setMarkets(m.items || []);
+      setUser(me);
       setSettings(s);
       setStatus(st);
+      setBotState(bs);
       setTrades(t.items || []);
 
       setDurationValue(String(s.duration));
