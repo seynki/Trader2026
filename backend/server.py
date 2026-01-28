@@ -733,6 +733,60 @@ async def markets() -> Dict[str, Any]:
     return {"items": items}
 
 
+
+# -------------------------
+# Auth routes
+# -------------------------
+
+@fastapi_app.post("/api/auth/register", response_model=UserPublic)
+async def auth_register(req: RegisterRequest) -> UserPublic:
+    if mongo_db is None:
+        raise HTTPException(500, "MongoDB not available")
+
+    email = _normalize_email(req.email)
+    if not email or "@" not in email:
+        raise HTTPException(400, "Invalid email")
+    if not req.password or len(req.password) < 8:
+        raise HTTPException(400, "Password must be at least 8 characters")
+
+    existing = await _get_user_by_email(mongo_db, email)
+    if existing:
+        raise HTTPException(409, "Email already registered")
+
+    user_id = uuid.uuid4().hex
+    doc = {
+        "_id": user_id,
+        "id": user_id,
+        "email": email,
+        "password_hash": _hash_password(req.password),
+        "created_at_ms": int(time.time() * 1000),
+    }
+    await mongo_db.users.insert_one(doc)
+    return UserPublic(id=user_id, email=email, created_at_ms=doc["created_at_ms"])
+
+
+@fastapi_app.post("/api/auth/login", response_model=TokenResponse)
+async def auth_login(req: LoginRequest) -> TokenResponse:
+    if mongo_db is None:
+        raise HTTPException(500, "MongoDB not available")
+
+    email = _normalize_email(req.email)
+    user = await _get_user_by_email(mongo_db, email)
+    if not user:
+        raise HTTPException(401, "Invalid credentials")
+
+    if not _verify_password(req.password, user.get("password_hash", "")):
+        raise HTTPException(401, "Invalid credentials")
+
+    token = _create_access_token(sub=user.get("_id"), email=user.get("email"))
+    return TokenResponse(access_token=token)
+
+
+@fastapi_app.get("/api/auth/me", response_model=UserPublic)
+async def auth_me(user: Dict[str, Any] = Depends(get_current_user)) -> UserPublic:
+    return UserPublic(id=user.get("id"), email=user.get("email"), created_at_ms=user.get("created_at_ms"))
+
+
 @fastapi_app.get("/api/settings", response_model=StrategySettings)
 async def api_get_settings(_: Dict[str, Any] = Depends(get_current_user)) -> StrategySettings:
     return await get_settings()
