@@ -547,14 +547,33 @@ class BotRunner:
     async def _save_bot_state(self, *, should_run: bool, settings_snapshot: StrategySettings) -> None:
         if self.db is None:
             return
+
+        # serialize stats_by_symbol
+        stats_by_symbol: Dict[str, Any] = {}
+        for sym, se in self._stats_by_symbol.items():
+            stats_by_symbol[sym] = {
+                "oversold": {
+                    "durations": list(se.oversold.durations),
+                    "successes": int(se.oversold.successes),
+                    "total": int(se.oversold.total),
+                },
+                "overbought": {
+                    "durations": list(se.overbought.durations),
+                    "successes": int(se.overbought.successes),
+                    "total": int(se.overbought.total),
+                },
+            }
+
         state = BotState(
             should_run=bool(should_run),
             settings_snapshot=settings_snapshot,
             prices=list(self._prices),
             tick_times=list(self._tick_times),
-            extreme_durations=list(self._stats.durations),
-            stats_successes=int(self._stats.successes),
-            stats_total=int(self._stats.total),
+            # keep legacy fields populated (best-effort) for older UI; map to current symbol oversold
+            extreme_durations=list(self._get_symbol_stats(settings_snapshot.symbol).oversold.durations),
+            stats_successes=int(self._get_symbol_stats(settings_snapshot.symbol).oversold.successes),
+            stats_total=int(self._get_symbol_stats(settings_snapshot.symbol).oversold.total),
+            stats_by_symbol=stats_by_symbol,
             last_trade_at=float(self._last_trade_at),
             active_contract_id=self._status.active_contract_id,
             active_trade_id=self._active_trade_id,
