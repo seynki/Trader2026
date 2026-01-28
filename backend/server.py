@@ -823,8 +823,7 @@ class BotRunner:
                 logger.exception("Bot error (will reconnect if should_run)")
                 self._status.last_error = str(e)
                 self._status.connected = False
-                # make sure we don't show stale contract after reconnect
-                self._status.active_contract_id = self._status.active_contract_id
+                # keep whatever contract id we had (if any) so we can re-subscribe after reconnect
                 try:
                     await self._save_bot_state(should_run=True, settings_snapshot=settings)
                 except Exception:
