@@ -720,7 +720,20 @@ class BotRunner:
             ws = DerivWS(creds.app_id, creds.api_token)
             try:
                 await ws.connect()
-                await ws.authorize()
+                # authorize can intermittently fail; retry a few times before reconnect cycle
+                authed = False
+                auth_err: Optional[str] = None
+                for _ in range(3):
+                    try:
+                        await ws.authorize()
+                        authed = True
+                        break
+                    except Exception as e:
+                        auth_err = str(e)
+                        await asyncio.sleep(0.8)
+                if not authed:
+                    raise RuntimeError(auth_err or "authorize failed")
+
                 self._status.connected = True
                 backoff = self._reconnect_backoff_s
 
