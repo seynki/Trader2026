@@ -524,10 +524,14 @@ export default function App() {
       </main>
 
       <footer className="footer" data-testid="footer">
-        <div className="muted">Backend: {BACKEND_URL} (use /api/*)</div>
-        <button className="btn btn-ghost" onClick={loadAll} data-testid="refresh-button">
-          Atualizar
-        </button>
+        <div className="muted" data-testid="footer-backend">
+          Backend: {BACKEND_URL} (use /api/*)
+        </div>
+        <div className="row" style={{ justifyContent: 'flex-end' }}>
+          <button className="btn btn-ghost" onClick={loadAll} data-testid="refresh-button">
+            Atualizar
+          </button>
+        </div>
       </footer>
     </div>
   );
