@@ -403,13 +403,25 @@ export default function App() {
               </button>
 
               {!botRunning ? (
-                <button
-                  className="btn btn-primary"
-                  onClick={onStart}
-                  data-testid="start-bot-button"
-                >
-                  Iniciar bot
-                </button>
+                <>
+                  <button
+                    className="btn btn-primary"
+                    onClick={onStart}
+                    data-testid="start-bot-button"
+                  >
+                    Iniciar bot
+                  </button>
+
+                  {botState?.should_run ? (
+                    <button
+                      className="btn btn-ghost"
+                      onClick={onResume}
+                      data-testid="resume-bot-button"
+                    >
+                      Retomar
+                    </button>
+                  ) : null}
+                </>
               ) : (
                 <button
                   className="btn btn-danger"
