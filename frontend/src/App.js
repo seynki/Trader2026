@@ -141,7 +141,10 @@ export default function App() {
         ...settings,
         duration: Number(durationValue),
         duration_unit: durationUnit,
+        stake_mode: stakeMode,
         stake_percent: Number(stakePercent),
+        stake_fixed_amount: Number(stakeFixed),
+        prob_threshold: Number(probThreshold) / 100,
       };
       const saved = await api.putSettings(next);
       setSettings(saved);
