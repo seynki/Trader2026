@@ -218,6 +218,70 @@ class DerivWS:
         if not self.ws:
             raise RuntimeError("WebSocket not connected")
         await self.ws.send(json.dumps(payload))
+
+
+# -------------------------
+# Auth helpers
+# -------------------------
+
+def _normalize_email(email: str) -> str:
+    return (email or "").strip().lower()
+
+
+def _hash_password(password: str) -> str:
+    return pwd_context.hash(password)
+
+
+def _verify_password(password: str, password_hash: str) -> bool:
+    try:
+        return pwd_context.verify(password, password_hash)
+    except Exception:
+        return False
+
+
+def _create_access_token(*, sub: str, email: str) -> str:
+    if not JWT_SECRET:
+        raise RuntimeError("JWT_SECRET is missing")
+    now = int(time.time())
+    exp = now + int(JWT_EXPIRE_MINUTES) * 60
+    payload = {"sub": sub, "email": email, "iat": now, "exp": exp}
+    return jwt.encode(payload, JWT_SECRET, algorithm="HS256")
+
+
+async def _get_user_by_email(db, email: str) -> Optional[Dict[str, Any]]:
+    if not db:
+        return None
+    return await db.users.find_one({"email": _normalize_email(email)})
+
+
+async def _get_user_by_id(db, user_id: str) -> Optional[Dict[str, Any]]:
+    if not db:
+        return None
+    return await db.users.find_one({"_id": user_id})
+
+
+async def get_current_user(
+    creds: Optional[HTTPAuthorizationCredentials] = Depends(http_bearer),
+) -> Dict[str, Any]:
+    if creds is None or not creds.credentials:
+        raise HTTPException(401, "Missing bearer token")
+    token = creds.credentials
+    try:
+        payload = jwt.decode(token, JWT_SECRET, algorithms=["HS256"])
+        user_id = payload.get("sub")
+        if not user_id:
+            raise HTTPException(401, "Invalid token")
+    except JWTError:
+        raise HTTPException(401, "Invalid token")
+
+    user = await _get_user_by_id(mongo_db, str(user_id))
+    if not user:
+        raise HTTPException(401, "User not found")
+    user.pop("password_hash", None)
+    user.pop("_id", None)
+    return user
+
+
         msg = await self.ws.recv()
         return json.loads(msg)
 
