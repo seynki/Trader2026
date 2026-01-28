@@ -133,8 +133,8 @@ export default function App() {
   const onStart = async () => {
     setError('');
     try {
-      await apiPost('/api/bot/start', { symbol: settings.symbol });
-      const st = await apiGet('/api/bot/status');
+      await api.startBot(settings.symbol);
+      const st = await api.getBotStatus();
       setStatus(st);
     } catch (e) {
       setError(String(e.message || e));
