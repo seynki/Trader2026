@@ -14,6 +14,11 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 from pydantic import BaseModel, Field
+from fastapi import Depends
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from jose import JWTError, jwt
+from passlib.context import CryptContext
+
 
 import websockets
 
@@ -24,6 +29,15 @@ logging.basicConfig(level=logging.INFO)
 
 MONGO_URL = os.environ.get("MONGO_URL")
 if not MONGO_URL:
+JWT_SECRET = os.environ.get("JWT_SECRET", "")
+JWT_EXPIRE_MINUTES = int(os.environ.get("JWT_EXPIRE_MINUTES", "720"))
+if not JWT_SECRET:
+    logger.warning("JWT_SECRET not set; auth tokens will not be stable across restarts.")
+
+pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+http_bearer = HTTPBearer(auto_error=False)
+
+
     logger.warning("MONGO_URL not set; MongoDB features may not work.")
 
 DERIV_APP_ID = os.environ.get("DERIV_APP_ID", "")
