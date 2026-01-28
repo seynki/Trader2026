@@ -440,17 +440,24 @@ class BotRunner:
         )
 
         self._last_trade_at = 0.0
-        self._stats = ExtremeStats()
+
+        # stats are tracked per symbol + per extreme kind (oversold/overbought)
+        self._stats_by_symbol: Dict[str, SymbolExtremeStats] = {}
 
         self._extreme_started_at: Optional[float] = None
-        self._extreme_kind: Literal["oversold", "overbought", "none"] = "none"
+        self._extreme_kind: ExtremeKind = "none"
 
         self._prices: Deque[float] = deque(maxlen=500)
         self._tick_times: Deque[int] = deque(maxlen=500)
 
         self._active_trade_id: Optional[str] = None
+        self._active_trade_extreme_kind: ExtremeKind = "none"
         self._save_state_every_s = 10.0
         self._last_state_save_at = 0.0
+
+        # reconnect handling
+        self._reconnect_backoff_s = 2.0
+        self._reconnect_backoff_max_s = 30.0
 
     def status(self) -> BotStatus:
         st = self._status.model_copy(deep=True)
