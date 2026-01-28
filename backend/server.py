@@ -4,21 +4,18 @@ import logging
 import os
 import time
 import uuid
+from collections import deque
 from dataclasses import dataclass, field
 from typing import Any, Deque, Dict, List, Literal, Optional, Tuple
 
-from collections import deque
-
 from dotenv import load_dotenv
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from motor.motor_asyncio import AsyncIOMotorClient
-from pydantic import BaseModel, Field
-from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError, jwt
+from motor.motor_asyncio import AsyncIOMotorClient
 from passlib.context import CryptContext
-
+from pydantic import BaseModel, Field
 
 import websockets
 
@@ -31,6 +28,9 @@ MONGO_URL = os.environ.get("MONGO_URL")
 if not MONGO_URL:
     logger.warning("MONGO_URL not set; MongoDB features may not work.")
 
+DERIV_APP_ID = os.environ.get("DERIV_APP_ID", "")
+DERIV_API_TOKEN = os.environ.get("DERIV_API_TOKEN", "")
+
 JWT_SECRET = os.environ.get("JWT_SECRET", "")
 JWT_EXPIRE_MINUTES = int(os.environ.get("JWT_EXPIRE_MINUTES", "720"))
 if not JWT_SECRET:
@@ -38,10 +38,6 @@ if not JWT_SECRET:
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 http_bearer = HTTPBearer(auto_error=False)
-
-DERIV_APP_ID = os.environ.get("DERIV_APP_ID", "")
-DERIV_API_TOKEN = os.environ.get("DERIV_API_TOKEN", "")
-
 
 # -------------------------
 # Models
@@ -127,24 +123,6 @@ class TradeRecord(BaseModel):
     raw: Dict[str, Any] = Field(default_factory=dict)
 
 
-# -------------------------
-# Auth models
-# -------------------------
-
-class RegisterRequest(BaseModel):
-    email: str
-    password: str
-
-
-class LoginRequest(BaseModel):
-    email: str
-    password: str
-
-
-class TokenResponse(BaseModel):
-    access_token: str
-
-
 class BotState(BaseModel):
     id: str = Field(default_factory=lambda: "bot_state_default")
     updated_at_ms: int = Field(default_factory=lambda: int(time.time() * 1000))
@@ -164,6 +142,23 @@ class BotState(BaseModel):
     active_trade_id: Optional[str] = None
 
 
+# -------------------------
+# Auth models
+# -------------------------
+
+
+class RegisterRequest(BaseModel):
+    email: str
+    password: str
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+class TokenResponse(BaseModel):
+    access_token: str
     token_type: str = "bearer"
 
 
@@ -211,39 +206,9 @@ def trend_direction(prices: List[float], flat_threshold: float = 0.0005) -> Opti
 
 
 # -------------------------
-# Deriv WS Client
-# -------------------------
-
-
-class DerivWS:
-    def __init__(self, app_id: str, token: str):
-        self.app_id = app_id
-        self.token = token
-        self.ws: Optional[websockets.WebSocketClientProtocol] = None
-
-    @property
-    def url(self) -> str:
-        return f"wss://ws.derivws.com/websockets/v3?app_id={self.app_id}"
-
-    async def connect(self) -> None:
-        if not self.app_id:
-            raise RuntimeError("Missing DERIV_APP_ID")
-        self.ws = await websockets.connect(self.url, ping_interval=20, ping_timeout=20)
-
-    async def close(self) -> None:
-        if self.ws:
-            await self.ws.close()
-        self.ws = None
-
-    async def send(self, payload: Dict[str, Any]) -> Dict[str, Any]:
-        if not self.ws:
-            raise RuntimeError("WebSocket not connected")
-        await self.ws.send(json.dumps(payload))
-
-
-# -------------------------
 # Auth helpers
 # -------------------------
+
 
 def _normalize_email(email: str) -> str:
     return (email or "").strip().lower()
@@ -298,11 +263,48 @@ async def get_current_user(
     user = await _get_user_by_id(mongo_db, str(user_id))
     if not user:
         raise HTTPException(401, "User not found")
+
+    # remove sensitive fields
     user.pop("password_hash", None)
     user.pop("_id", None)
     return user
 
 
+# -------------------------
+# Deriv WS Client
+# -------------------------
+
+
+class DerivWS:
+    def __init__(self, app_id: str, token: str):
+        self.app_id = app_id
+        self.token = token
+        self.ws: Optional[websockets.WebSocketClientProtocol] = None
+
+    @property
+    def url(self) -> str:
+        return f"wss://ws.derivws.com/websockets/v3?app_id={self.app_id}"
+
+    async def connect(self) -> None:
+        if not self.app_id:
+            raise RuntimeError("Missing DERIV_APP_ID")
+        self.ws = await websockets.connect(self.url, ping_interval=20, ping_timeout=20)
+
+    async def close(self) -> None:
+        if self.ws:
+            await self.ws.close()
+        self.ws = None
+
+    async def send(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+        if not self.ws:
+            raise RuntimeError("WebSocket not connected")
+        await self.ws.send(json.dumps(payload))
+        msg = await self.ws.recv()
+        return json.loads(msg)
+
+    async def recv(self) -> Dict[str, Any]:
+        if not self.ws:
+            raise RuntimeError("WebSocket not connected")
         msg = await self.ws.recv()
         return json.loads(msg)
 
@@ -329,67 +331,17 @@ async def get_current_user(
         if resp.get("error"):
             raise RuntimeError(resp["error"].get("message", "tick subscribe failed"))
 
-    async def recv(self) -> Dict[str, Any]:
-        if not self.ws:
-
-    async def _save_bot_state(self, *, should_run: bool) -> None:
-        if not self.db:
-            return
-        settings = await get_settings()
-        state = {
-            "_id": "bot_state_default",
-            "id": "bot_state_default",
-            "updated_at_ms": int(time.time() * 1000),
-            "should_run": bool(should_run),
-            "settings_snapshot": settings.model_dump(),
-            "prices": list(self._prices),
-            "tick_times": list(self._tick_times),
-            "extreme_durations": list(self._stats.durations),
-            "stats_successes": int(self._stats.successes),
-            "stats_total": int(self._stats.total),
-            "last_trade_at": float(self._last_trade_at),
-            "active_contract_id": self._status.active_contract_id,
-            "active_trade_id": self._active_trade_id,
-        }
-        await self.db.bot_state.update_one({"_id": state["_id"]}, {"$set": state}, upsert=True)
-
-    async def hydrate_from_state(self) -> None:
-        if not self.db:
-            return
-        doc = await self.db.bot_state.find_one({"_id": "bot_state_default"})
-        if not doc:
-            return
-        # hydrate buffers/stats (best-effort)
-        try:
-            self._prices.clear()
-            for p in (doc.get("prices") or []):
-                if isinstance(p, (int, float)):
-                    self._prices.append(float(p))
-
-            self._tick_times.clear()
-            for t in (doc.get("tick_times") or []):
-                if isinstance(t, (int, float)):
-                    self._tick_times.append(int(t))
-
-            self._stats.durations.clear()
-            for d in (doc.get("extreme_durations") or []):
-                if isinstance(d, (int, float)):
-                    self._stats.durations.append(float(d))
-
-            self._stats.successes = int(doc.get("stats_successes") or 0)
-            self._stats.total = int(doc.get("stats_total") or 0)
-            self._last_trade_at = float(doc.get("last_trade_at") or 0.0)
-            self._active_trade_id = doc.get("active_trade_id")
-            self._status.active_contract_id = doc.get("active_contract_id")
-        except Exception:
-            logger.exception("Failed to hydrate bot state")
-
-
-            raise RuntimeError("WebSocket not connected")
-        msg = await self.ws.recv()
-        return json.loads(msg)
-
-    async def proposal(self, *, symbol: str, amount: float, basis: str, contract_type: Direction, currency: str, duration: int, duration_unit: DurationUnit) -> Dict[str, Any]:
+    async def proposal(
+        self,
+        *,
+        symbol: str,
+        amount: float,
+        basis: str,
+        contract_type: Direction,
+        currency: str,
+        duration: int,
+        duration_unit: DurationUnit,
+    ) -> Dict[str, Any]:
         payload = {
             "proposal": 1,
             "amount": round(float(amount), 2),
@@ -458,8 +410,11 @@ class BotRunner:
         self._prices: Deque[float] = deque(maxlen=500)
         self._tick_times: Deque[int] = deque(maxlen=500)
 
+        self._active_trade_id: Optional[str] = None
+        self._save_state_every_s = 10.0
+        self._last_state_save_at = 0.0
+
     def status(self) -> BotStatus:
-        # recompute derived fields safely
         st = self._status.model_copy(deep=True)
         st.avg_extreme_seconds = self._stats.avg()
         st.reversal_probability = self._stats.probability()
@@ -468,15 +423,80 @@ class BotRunner:
     def running(self) -> bool:
         return self._task is not None and not self._task.done()
 
-    async def start(self, settings: StrategySettings, creds: DerivCredentials) -> None:
+    async def hydrate_from_state(self) -> Optional[BotState]:
+        if not self.db:
+            return None
+        doc = await self.db.bot_state.find_one({"_id": "bot_state_default"})
+        if not doc:
+            return None
+        doc.pop("_id", None)
+        state = BotState(**doc)
+
+        # hydrate buffers/stats (best-effort)
+        self._prices.clear()
+        for p in state.prices:
+            if isinstance(p, (int, float)):
+                self._prices.append(float(p))
+
+        self._tick_times.clear()
+        for t in state.tick_times:
+            if isinstance(t, (int, float)):
+                self._tick_times.append(int(t))
+
+        self._stats.durations.clear()
+        for d in state.extreme_durations:
+            if isinstance(d, (int, float)):
+                self._stats.durations.append(float(d))
+
+        self._stats.successes = int(state.stats_successes)
+        self._stats.total = int(state.stats_total)
+        self._last_trade_at = float(state.last_trade_at)
+        self._active_trade_id = state.active_trade_id
+        self._status.active_contract_id = state.active_contract_id
+
+        return state
+
+    async def _save_bot_state(self, *, should_run: bool, settings_snapshot: StrategySettings) -> None:
+        if not self.db:
+            return
+        state = BotState(
+            should_run=bool(should_run),
+            settings_snapshot=settings_snapshot,
+            prices=list(self._prices),
+            tick_times=list(self._tick_times),
+            extreme_durations=list(self._stats.durations),
+            stats_successes=int(self._stats.successes),
+            stats_total=int(self._stats.total),
+            last_trade_at=float(self._last_trade_at),
+            active_contract_id=self._status.active_contract_id,
+            active_trade_id=self._active_trade_id,
+        )
+        doc = state.model_dump()
+        doc["_id"] = state.id
+        await self.db.bot_state.update_one({"_id": doc["_id"]}, {"$set": doc}, upsert=True)
+
+    async def start(self, settings: StrategySettings, creds: DerivCredentials, *, resume: bool = True) -> None:
         if self.running():
             return
+
+        # resume buffers/stats if available
+        if resume:
+            try:
+                await self.hydrate_from_state()
+            except Exception:
+                logger.exception("Failed to hydrate state; starting fresh")
+
         self._stop_event = asyncio.Event()
+        await self._save_bot_state(should_run=True, settings_snapshot=settings)
         self._task = asyncio.create_task(self._run(settings, creds))
 
     async def stop(self) -> None:
         if not self.running():
+            # still persist stop intent
+            settings = await get_settings()
+            await self._save_bot_state(should_run=False, settings_snapshot=settings)
             return
+
         self._stop_event.set()
         if self._task:
             try:
@@ -484,6 +504,9 @@ class BotRunner:
             except asyncio.TimeoutError:
                 self._task.cancel()
         self._task = None
+
+        settings = await get_settings()
+        await self._save_bot_state(should_run=False, settings_snapshot=settings)
 
     async def _save_trade(self, trade: TradeRecord) -> None:
         if not self.db:
@@ -494,6 +517,8 @@ class BotRunner:
 
     async def _update_trade(self, trade_id: str, patch: Dict[str, Any]) -> None:
         if not self.db:
+            return
+        if not trade_id:
             return
         await self.db.trades.update_one({"_id": trade_id}, {"$set": patch})
 
@@ -542,7 +567,7 @@ class BotRunner:
                 # require WR rising on last few ticks
                 if len(self._prices) >= settings.wr_period_ticks + 3:
                     w1 = williams_r(list(self._prices)[-settings.wr_period_ticks - 2 : -2])
-                    w2 = williams_r(list(self._prices)[-settings.wr_period_ticks:])
+                    w2 = williams_r(list(self._prices)[-settings.wr_period_ticks :])
                     if w1 is not None and w2 is not None and (w2 > w1) and (w2 > settings.oversold_level):
                         return "CALL", "Oversold + downtrend + dwell + WR rising (reversal)"
 
@@ -550,7 +575,7 @@ class BotRunner:
             if self._status.extreme_seconds >= min_dwell:
                 if len(self._prices) >= settings.wr_period_ticks + 3:
                     w1 = williams_r(list(self._prices)[-settings.wr_period_ticks - 2 : -2])
-                    w2 = williams_r(list(self._prices)[-settings.wr_period_ticks:])
+                    w2 = williams_r(list(self._prices)[-settings.wr_period_ticks :])
                     if w1 is not None and w2 is not None and (w2 < w1) and (w2 < settings.overbought_level):
                         return "PUT", "Overbought + uptrend + dwell + WR falling (reversal)"
 
@@ -570,6 +595,13 @@ class BotRunner:
             self._status.connected = True
             await ws.subscribe_ticks(settings.symbol)
 
+            # if resuming and we had an active contract, subscribe to it again
+            if self._status.active_contract_id is not None:
+                try:
+                    await ws.subscribe_open_contract(int(self._status.active_contract_id))
+                except Exception:
+                    logger.exception("Failed to re-subscribe open contract")
+
             while not self._stop_event.is_set():
                 msg = await ws.recv()
 
@@ -588,13 +620,13 @@ class BotRunner:
 
                     # compute indicators
                     if len(self._prices) >= settings.wr_period_ticks:
-                        wr = williams_r(list(self._prices)[-settings.wr_period_ticks:])
+                        wr = williams_r(list(self._prices)[-settings.wr_period_ticks :])
                         self._status.wr = wr
                         if wr is not None:
                             self._update_extreme_state(time.time(), wr, settings)
 
                     if len(self._prices) >= settings.trend_window_ticks:
-                        tr = trend_direction(list(self._prices)[-settings.trend_window_ticks:])
+                        tr = trend_direction(list(self._prices)[-settings.trend_window_ticks :])
                         self._status.trend = tr
 
                     # compute signal
@@ -604,6 +636,12 @@ class BotRunner:
                             direction, reason = sig
                             self._status.last_signal = reason
                             await self._execute_trade(ws, settings, direction)
+
+                    # periodic state persistence
+                    now = time.time()
+                    if now - self._last_state_save_at >= self._save_state_every_s:
+                        self._last_state_save_at = now
+                        await self._save_bot_state(should_run=True, settings_snapshot=settings)
 
                 # handle contract updates
                 if msg.get("msg_type") == "proposal_open_contract":
@@ -616,10 +654,12 @@ class BotRunner:
                             profit = _safe_float(poc.get("profit"))
                             self._status.active_contract_id = None
                             self._status.active_contract_status = None
+
                             # update stats based on outcome
                             self._stats.total += 1
                             if profit is not None and profit > 0:
                                 self._stats.successes += 1
+
                             # persist
                             await self._update_trade(
                                 self._active_trade_id or "",
@@ -632,9 +672,16 @@ class BotRunner:
                                 },
                             )
 
+                            await self._save_bot_state(should_run=True, settings_snapshot=settings)
+
         except Exception as e:
             logger.exception("Bot error")
             self._status.last_error = str(e)
+            # keep should_run=True so it can auto-resume on restart
+            try:
+                await self._save_bot_state(should_run=True, settings_snapshot=settings)
+            except Exception:
+                pass
         finally:
             try:
                 await ws.close()
@@ -642,15 +689,12 @@ class BotRunner:
                 pass
             self._status.connected = False
             self._status.running = False
-            self._status.active_contract_id = None
-            self._status.active_contract_status = None
-
-    _active_trade_id: Optional[str] = None
 
     async def _execute_trade(self, ws: DerivWS, settings: StrategySettings, direction: Direction) -> None:
         try:
             bal, currency = await ws.get_balance()
-            stake = max(0.35, bal * (float(settings.stake_percent) / 100.0))  # Deriv min stake varies; keep small floor
+            stake = max(0.35, bal * (float(settings.stake_percent) / 100.0))  # small floor
+
             trade = TradeRecord(
                 symbol=settings.symbol,
                 direction=direction,
@@ -689,6 +733,7 @@ class BotRunner:
             self._last_trade_at = time.time()
 
             await self._update_trade(trade.id, {"contract_id": int(contract_id), "raw": buy})
+            await self._save_bot_state(should_run=True, settings_snapshot=settings)
 
             await ws.subscribe_open_contract(int(contract_id))
 
@@ -709,8 +754,8 @@ fastapi_app.add_middleware(
     CORSMiddleware,
     allow_origins=["*"],
     allow_credentials=True,
-    allow_methods=["*"] ,
-    allow_headers=["*"] ,
+    allow_methods=["*"],
+    allow_headers=["*"],
 )
 
 mongo_client: Optional[AsyncIOMotorClient] = None
@@ -727,19 +772,32 @@ async def _startup() -> None:
         mongo_db = mongo_client.get_default_database()
         if mongo_db is None:
             mongo_db = mongo_client["trader2026"]
+
         await mongo_db.settings.create_index("_id")
         await mongo_db.credentials.create_index("_id")
         await mongo_db.trades.create_index("created_at_ms")
         await mongo_db.users.create_index("email", unique=True)
-
+        await mongo_db.bot_state.create_index("_id")
 
     bot_runner = BotRunner(mongo_db)
 
     # seed defaults
     await upsert_settings(StrategySettings())
-    await upsert_credentials(
-        DerivCredentials(app_id=DERIV_APP_ID, api_token=DERIV_API_TOKEN, account_type="demo")
-    )
+    await upsert_credentials(DerivCredentials(app_id=DERIV_APP_ID, api_token=DERIV_API_TOKEN, account_type="demo"))
+
+    # auto-resume if it was running
+    if mongo_db is not None:
+        doc = await mongo_db.bot_state.find_one({"_id": "bot_state_default"})
+        if doc and doc.get("should_run"):
+            try:
+                st = doc.get("settings_snapshot") or {}
+                settings = StrategySettings(**{k: v for k, v in st.items() if k != "id"})
+                settings.id = "settings_default"
+                creds = await get_credentials()
+                await bot_runner.start(settings, creds, resume=True)
+                logger.info("Auto-resume: bot started")
+            except Exception:
+                logger.exception("Auto-resume failed")
 
 
 @fastapi_app.on_event("shutdown")
@@ -787,6 +845,16 @@ async def get_credentials() -> DerivCredentials:
     return DerivCredentials(**doc)
 
 
+async def get_bot_state() -> BotState:
+    if mongo_db is None:
+        return BotState()
+    doc = await mongo_db.bot_state.find_one({"_id": "bot_state_default"})
+    if not doc:
+        return BotState()
+    doc.pop("_id", None)
+    return BotState(**doc)
+
+
 # -------------------------
 # API Routes (ALL prefixed with /api)
 # -------------------------
@@ -799,7 +867,6 @@ async def health() -> Dict[str, Any]:
 
 @fastapi_app.get("/api/markets")
 async def markets() -> Dict[str, Any]:
-    # Minimal list for MVP (can expand later)
     items = [
         {"symbol": "R_10", "name": "Volatility 10 Index"},
         {"symbol": "R_25", "name": "Volatility 25 Index"},
@@ -810,10 +877,8 @@ async def markets() -> Dict[str, Any]:
     return {"items": items}
 
 
+# --- Auth ---
 
-# -------------------------
-# Auth routes
-# -------------------------
 
 @fastapi_app.post("/api/auth/register", response_model=UserPublic)
 async def auth_register(req: RegisterRequest) -> UserPublic:
@@ -864,6 +929,9 @@ async def auth_me(user: Dict[str, Any] = Depends(get_current_user)) -> UserPubli
     return UserPublic(id=user.get("id"), email=user.get("email"), created_at_ms=user.get("created_at_ms"))
 
 
+# --- Protected: settings/credentials/bot/trades ---
+
+
 @fastapi_app.get("/api/settings", response_model=StrategySettings)
 async def api_get_settings(_: Dict[str, Any] = Depends(get_current_user)) -> StrategySettings:
     return await get_settings()
@@ -871,7 +939,6 @@ async def api_get_settings(_: Dict[str, Any] = Depends(get_current_user)) -> Str
 
 @fastapi_app.put("/api/settings", response_model=StrategySettings)
 async def api_put_settings(settings: StrategySettings, _: Dict[str, Any] = Depends(get_current_user)) -> StrategySettings:
-    # basic validation
     if settings.stake_percent <= 0 or settings.stake_percent > 50:
         raise HTTPException(400, "stake_percent must be between 0 and 50")
     if settings.duration <= 0:
@@ -886,7 +953,6 @@ async def api_put_settings(settings: StrategySettings, _: Dict[str, Any] = Depen
 @fastapi_app.get("/api/credentials", response_model=DerivCredentials)
 async def api_get_credentials(_: Dict[str, Any] = Depends(get_current_user)) -> DerivCredentials:
     creds = await get_credentials()
-    # mask token in response
     masked = creds.model_copy(deep=True)
     if masked.api_token:
         masked.api_token = masked.api_token[:4] + "..." + masked.api_token[-3:]
@@ -905,12 +971,16 @@ async def api_put_credentials(creds: DerivCredentials, _: Dict[str, Any] = Depen
     return creds
 
 
+@fastapi_app.get("/api/bot/state", response_model=BotState)
+async def api_bot_state(_: Dict[str, Any] = Depends(get_current_user)) -> BotState:
+    return await get_bot_state()
+
+
 @fastapi_app.get("/api/bot/status", response_model=BotStatus)
 async def api_bot_status(_: Dict[str, Any] = Depends(get_current_user)) -> BotStatus:
     if not bot_runner:
         raise HTTPException(500, "bot not initialized")
     st = bot_runner.status()
-    # ensure symbol present even before start
     if not st.symbol:
         settings = await get_settings()
         st.symbol = settings.symbol
@@ -930,7 +1000,19 @@ async def api_bot_start(req: StartBotRequest, _: Dict[str, Any] = Depends(get_cu
     if not creds.app_id or not creds.api_token:
         raise HTTPException(400, "Missing Deriv credentials")
 
-    await bot_runner.start(settings, creds)
+    await bot_runner.start(settings, creds, resume=True)
+    return {"ok": True}
+
+
+@fastapi_app.post("/api/bot/resume")
+async def api_bot_resume(_: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
+    if not bot_runner:
+        raise HTTPException(500, "bot not initialized")
+    state = await get_bot_state()
+    creds = await get_credentials()
+    if not creds.app_id or not creds.api_token:
+        raise HTTPException(400, "Missing Deriv credentials")
+    await bot_runner.start(state.settings_snapshot, creds, resume=True)
     return {"ok": True}
 
 
