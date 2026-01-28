@@ -165,6 +165,46 @@ export default function App() {
   if (loading) {
     return (
       <div className="page" data-testid="app-loading">
+
+  const onResume = async () => {
+    setError('');
+    try {
+      await api.resumeBot();
+      const st = await api.getBotStatus();
+      setStatus(st);
+      const bs = await api.getBotState();
+      setBotState(bs);
+    } catch (e) {
+      setError(String(e.message || e));
+    }
+  };
+
+  const onAuthSubmit = async () => {
+    setError('');
+    try {
+      if (!email || !password) throw new Error('Informe email e senha');
+      if (authMode === 'register') {
+        await api.register(email, password);
+      }
+      const tok = await api.login(email, password);
+      setToken(tok.access_token);
+      setEmail('');
+      setPassword('');
+      await loadAll();
+    } catch (e) {
+      setError(String(e.message || e));
+    }
+  };
+
+  const onLogout = () => {
+    setToken('');
+    setUser(null);
+    setSettings(null);
+    setStatus(null);
+    setBotState(null);
+    setTrades([]);
+  };
+
         <div className="card">
           <div className="title">Trader2026</div>
           <div className="muted">Carregando…</div>
