@@ -123,7 +123,7 @@ export default function App() {
         duration_unit: durationUnit,
         stake_percent: Number(stakePercent),
       };
-      const saved = await apiPut('/api/settings', next);
+      const saved = await api.putSettings(next);
       setSettings(saved);
     } catch (e) {
       setError(String(e.message || e));
