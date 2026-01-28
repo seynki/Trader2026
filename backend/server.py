@@ -235,7 +235,7 @@ def _create_access_token(*, sub: str, email: str) -> str:
 
 
 async def _get_user_by_email(db, email: str) -> Optional[Dict[str, Any]]:
-    if not db:
+    if db is None:
         return None
     return await db.users.find_one({"email": _normalize_email(email)})
 
