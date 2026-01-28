@@ -389,6 +389,8 @@ class DerivWS:
 @dataclass
 class ExtremeStats:
     durations: Deque[float] = field(default_factory=lambda: deque(maxlen=50))
+
+    # trade outcomes observed while in this extreme kind
     successes: int = 0
     total: int = 0
 
@@ -397,10 +399,24 @@ class ExtremeStats:
             return 0.0
         return sum(self.durations) / len(self.durations)
 
-    def probability(self) -> Optional[float]:
-        if self.total < 5:
+    def probability(self, min_trades: int = 5) -> Optional[float]:
+        if self.total < int(min_trades):
             return None
         return self.successes / self.total
+
+
+@dataclass
+class SymbolExtremeStats:
+    oversold: ExtremeStats = field(default_factory=ExtremeStats)
+    overbought: ExtremeStats = field(default_factory=ExtremeStats)
+
+    def for_kind(self, kind: ExtremeKind) -> ExtremeStats:
+        if kind == "oversold":
+            return self.oversold
+        if kind == "overbought":
+            return self.overbought
+        # fallback (shouldn't be used for trading)
+        return self.oversold
 
 
 class BotRunner:
