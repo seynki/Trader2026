@@ -664,29 +664,47 @@ class BotRunner:
         return True
 
     def _compute_signal(self, settings: StrategySettings) -> Optional[Tuple[Direction, str]]:
-        # Conservative signal: trend + extreme dwell + WR starting to revert.
+        # Selective signal (high-assertiveness):
+        # 1) Trend aligned
+        # 2) In extreme + dwell vs learned average
+        # 3) WR starting to revert
+        # 4) Historical win-rate (probabilistic filter) >= threshold
         if self._status.wr is None or self._status.trend is None:
             return None
 
-        avg_dwell = self._stats.avg()
+        symbol = settings.symbol
+        in_extreme: ExtremeKind = self._status.in_extreme or "none"  # type: ignore[assignment]
+        if in_extreme not in ("oversold", "overbought"):
+            return None
+
+        stats = self._get_symbol_stats(symbol).for_kind(in_extreme)
+        avg_dwell = stats.avg()
         min_dwell = avg_dwell * float(settings.min_dwell_multiplier) if avg_dwell > 0 else 20.0
 
-        if self._status.in_extreme == "oversold" and self._status.trend == "down":
+        # Probabilistic filter
+        prob = stats.probability(min_trades=settings.min_trades_for_prob)
+        if prob is not None and prob < float(settings.prob_threshold):
+            return None
+
+        # Oversold -> look for CALL
+        if in_extreme == "oversold" and self._status.trend == "down":
             if self._status.extreme_seconds >= min_dwell:
-                # require WR rising on last few ticks
                 if len(self._prices) >= settings.wr_period_ticks + 3:
                     w1 = williams_r(list(self._prices)[-settings.wr_period_ticks - 2 : -2])
                     w2 = williams_r(list(self._prices)[-settings.wr_period_ticks :])
                     if w1 is not None and w2 is not None and (w2 > w1) and (w2 > settings.oversold_level):
-                        return "CALL", "Oversold + downtrend + dwell + WR rising (reversal)"
+                        ptxt = "—" if prob is None else f"{prob*100:.0f}%"
+                        return "CALL", f"Oversold + downtrend + dwell + WR rising (prob {ptxt})"
 
-        if self._status.in_extreme == "overbought" and self._status.trend == "up":
+        # Overbought -> look for PUT
+        if in_extreme == "overbought" and self._status.trend == "up":
             if self._status.extreme_seconds >= min_dwell:
                 if len(self._prices) >= settings.wr_period_ticks + 3:
                     w1 = williams_r(list(self._prices)[-settings.wr_period_ticks - 2 : -2])
                     w2 = williams_r(list(self._prices)[-settings.wr_period_ticks :])
                     if w1 is not None and w2 is not None and (w2 < w1) and (w2 < settings.overbought_level):
-                        return "PUT", "Overbought + uptrend + dwell + WR falling (reversal)"
+                        ptxt = "—" if prob is None else f"{prob*100:.0f}%"
+                        return "PUT", f"Overbought + uptrend + dwell + WR falling (prob {ptxt})"
 
         return None
 
