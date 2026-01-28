@@ -711,7 +711,7 @@ async def api_bot_stop() -> Dict[str, Any]:
 
 @fastapi_app.get("/api/trades")
 async def api_trades(limit: int = 50) -> Dict[str, Any]:
-    if not mongo_db:
+    if mongo_db is None:
         return {"items": []}
     limit = max(1, min(int(limit), 200))
     cursor = mongo_db.trades.find({}, {"_id": 0}).sort("created_at_ms", -1).limit(limit)
