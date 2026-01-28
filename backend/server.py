@@ -734,7 +734,7 @@ async def markets() -> Dict[str, Any]:
 
 
 @fastapi_app.get("/api/settings", response_model=StrategySettings)
-async def api_get_settings() -> StrategySettings:
+async def api_get_settings(_: Dict[str, Any] = Depends(get_current_user)) -> StrategySettings:
     return await get_settings()
 
 
