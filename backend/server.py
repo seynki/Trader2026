@@ -850,6 +850,8 @@ class BotRunner:
                 status="opened",
             )
             self._active_trade_id = trade.id
+            # remember which extreme kind triggered this trade for probabilistic learning
+            self._active_trade_extreme_kind = self._status.in_extreme or "none"  # type: ignore[assignment]
             await self._save_trade(trade)
 
             prop = await ws.proposal(
