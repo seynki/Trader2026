@@ -144,8 +144,8 @@ export default function App() {
   const onStop = async () => {
     setError('');
     try {
-      await apiPost('/api/bot/stop', {});
-      const st = await apiGet('/api/bot/status');
+      await api.stopBot();
+      const st = await api.getBotStatus();
       setStatus(st);
     } catch (e) {
       setError(String(e.message || e));
