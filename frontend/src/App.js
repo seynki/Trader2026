@@ -162,10 +162,6 @@ export default function App() {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="page" data-testid="app-loading">
-
   const onResume = async () => {
     setError('');
     try {
@@ -205,9 +201,86 @@ export default function App() {
     setTrades([]);
   };
 
+  if (loading) {
+    return (
+      <div className="page" data-testid="app-loading">
         <div className="card">
           <div className="title">Trader2026</div>
           <div className="muted">Carregando…</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!getStoredToken() || !user) {
+    return (
+      <div className="page" data-testid="auth-page">
+        <div className="card" style={{ maxWidth: 520, margin: '0 auto' }}>
+          <div className="title" data-testid="auth-title">Trader2026</div>
+          <div className="subtitle" data-testid="auth-subtitle">
+            Faça login para controlar o bot e acessar suas configurações.
+          </div>
+
+          {error ? (
+            <div className="alert" data-testid="error-alert">
+              <div className="alert-title">Erro</div>
+              <div className="alert-body">{error}</div>
+            </div>
+          ) : null}
+
+          <div className="form" data-testid="auth-form">
+            <div className="row" style={{ justifyContent: 'flex-start' }}>
+              <button
+                className={`btn ${authMode === 'login' ? 'btn-secondary' : 'btn-ghost'}`}
+                onClick={() => setAuthMode('login')}
+                data-testid="auth-mode-login-button"
+              >
+                Login
+              </button>
+              <button
+                className={`btn ${authMode === 'register' ? 'btn-secondary' : 'btn-ghost'}`}
+                onClick={() => setAuthMode('register')}
+                data-testid="auth-mode-register-button"
+              >
+                Criar conta
+              </button>
+            </div>
+
+            <label className="label">
+              <span className="label-text">Email</span>
+              <input
+                className="input"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="voce@email.com"
+                data-testid="auth-email-input"
+              />
+            </label>
+
+            <label className="label">
+              <span className="label-text">Senha</span>
+              <input
+                className="input"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="mín. 8 caracteres"
+                data-testid="auth-password-input"
+              />
+            </label>
+
+            <button
+              className="btn btn-primary"
+              onClick={onAuthSubmit}
+              data-testid="auth-submit-button"
+            >
+              {authMode === 'login' ? 'Entrar' : 'Criar conta e entrar'}
+            </button>
+
+            <div className="hint" data-testid="auth-backend-hint">
+              Backend: {BACKEND_URL} (use /api/*)
+            </div>
+          </div>
         </div>
       </div>
     );
