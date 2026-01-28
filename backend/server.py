@@ -150,9 +150,14 @@ class BotState(BaseModel):
     prices: List[float] = Field(default_factory=list)
     tick_times: List[int] = Field(default_factory=list)
 
+    # Backward compatible fields (old versions)
     extreme_durations: List[float] = Field(default_factory=list)
     stats_successes: int = 0
     stats_total: int = 0
+
+    # New: per-symbol + per-extreme stats
+    # {"R_75": {"oversold": {"durations": [...], "successes": 1, "total": 3}, "overbought": {...}}}
+    stats_by_symbol: Dict[str, Any] = Field(default_factory=dict)
 
     last_trade_at: float = 0.0
     active_contract_id: Optional[int] = None
