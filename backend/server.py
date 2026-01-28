@@ -493,7 +493,7 @@ class BotRunner:
         doc.pop("_id", None)
         state = BotState(**doc)
 
-        # hydrate buffers/stats (best-effort)
+        # hydrate buffers (best-effort)
         self._prices.clear()
         for p in state.prices:
             if isinstance(p, (int, float)):
@@ -504,13 +504,40 @@ class BotRunner:
             if isinstance(t, (int, float)):
                 self._tick_times.append(int(t))
 
-        self._stats.durations.clear()
-        for d in state.extreme_durations:
-            if isinstance(d, (int, float)):
-                self._stats.durations.append(float(d))
+        # hydrate stats (new format)
+        self._stats_by_symbol = {}
+        if isinstance(state.stats_by_symbol, dict) and state.stats_by_symbol:
+            for sym, payload in state.stats_by_symbol.items():
+                if not isinstance(sym, str) or not isinstance(payload, dict):
+                    continue
+                se = SymbolExtremeStats()
+                for kind in ("oversold", "overbought"):
+                    kpl = payload.get(kind, {}) if isinstance(payload.get(kind), dict) else {}
+                    st = se.oversold if kind == "oversold" else se.overbought
+                    durs = kpl.get("durations")
+                    if isinstance(durs, list):
+                        for d in durs:
+                            if isinstance(d, (int, float)):
+                                st.durations.append(float(d))
+                    if isinstance(kpl.get("successes"), (int, float)):
+                        st.successes = int(kpl.get("successes"))
+                    if isinstance(kpl.get("total"), (int, float)):
+                        st.total = int(kpl.get("total"))
+                self._stats_by_symbol[sym] = se
 
-        self._stats.successes = int(state.stats_successes)
-        self._stats.total = int(state.stats_total)
+        # backward compatibility: if no stats_by_symbol, read legacy fields into current symbol
+        if not self._stats_by_symbol:
+            # legacy global stats apply to whatever symbol we resume with later
+            legacy = SymbolExtremeStats()
+            for d in state.extreme_durations:
+                if isinstance(d, (int, float)):
+                    legacy.oversold.durations.append(float(d))
+            legacy.oversold.successes = int(state.stats_successes)
+            legacy.oversold.total = int(state.stats_total)
+            # store under current settings symbol snapshot
+            sym = (state.settings_snapshot.symbol or "R_75") if state.settings_snapshot else "R_75"
+            self._stats_by_symbol[sym] = legacy
+
         self._last_trade_at = float(state.last_trade_at)
         self._active_trade_id = state.active_trade_id
         self._status.active_contract_id = state.active_contract_id
