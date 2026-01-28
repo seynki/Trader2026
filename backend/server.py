@@ -45,6 +45,8 @@ http_bearer = HTTPBearer(auto_error=False)
 
 DurationUnit = Literal["t", "s", "m"]
 Direction = Literal["CALL", "PUT"]
+StakeMode = Literal["percent_balance", "fixed"]
+ExtremeKind = Literal["oversold", "overbought", "none"]
 
 
 class DerivCredentials(BaseModel):
@@ -57,21 +59,36 @@ class DerivCredentials(BaseModel):
 class StrategySettings(BaseModel):
     id: str = Field(default_factory=lambda: "settings_default")
 
+    # Market
     symbol: str = "R_75"
 
+    # Stake
+    stake_mode: StakeMode = "percent_balance"
     stake_percent: float = 1.0  # % of balance
+    stake_fixed_amount: float = 1.0  # fixed stake in account currency
 
+    # Contract duration
     duration: int = 5
     duration_unit: DurationUnit = "t"
 
+    # Williams %R
     wr_period_ticks: int = 50
     oversold_level: float = -80.0
     overbought_level: float = -20.0
     neutral_level: float = -50.0
 
+    # Trend / filters
     trend_window_ticks: int = 60
-    min_dwell_multiplier: float = 0.8  # trade only after current dwell >= avg_dwell * multiplier
 
+    # Probabilistic / adaptive filters
+    # Default requested by user: 75%
+    prob_threshold: float = 0.75  # 0..1
+    min_trades_for_prob: int = 5
+
+    # Dwell filter: trade only after current dwell >= avg_dwell * multiplier
+    min_dwell_multiplier: float = 0.8
+
+    # Risk control
     cooldown_seconds: int = 60
 
 
