@@ -581,7 +581,7 @@ async def upsert_settings(settings: StrategySettings) -> None:
 
 
 async def get_settings() -> StrategySettings:
-    if not mongo_db:
+    if mongo_db is None:
         return StrategySettings()
     doc = await mongo_db.settings.find_one({"_id": "settings_default"})
     if not doc:
