@@ -753,7 +753,7 @@ async def api_put_settings(settings: StrategySettings, _: Dict[str, Any] = Depen
 
 
 @fastapi_app.get("/api/credentials", response_model=DerivCredentials)
-async def api_get_credentials() -> DerivCredentials:
+async def api_get_credentials(_: Dict[str, Any] = Depends(get_current_user)) -> DerivCredentials:
     creds = await get_credentials()
     # mask token in response
     masked = creds.model_copy(deep=True)
