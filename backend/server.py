@@ -775,7 +775,7 @@ async def api_put_credentials(creds: DerivCredentials, _: Dict[str, Any] = Depen
 
 
 @fastapi_app.get("/api/bot/status", response_model=BotStatus)
-async def api_bot_status() -> BotStatus:
+async def api_bot_status(_: Dict[str, Any] = Depends(get_current_user)) -> BotStatus:
     if not bot_runner:
         raise HTTPException(500, "bot not initialized")
     st = bot_runner.status()
