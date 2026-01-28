@@ -591,7 +591,7 @@ async def get_settings() -> StrategySettings:
 
 
 async def upsert_credentials(creds: DerivCredentials) -> None:
-    if not mongo_db:
+    if mongo_db is None:
         return
     doc = creds.model_dump()
     doc["_id"] = doc["id"]
