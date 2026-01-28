@@ -547,7 +547,9 @@ async def _startup() -> None:
     global mongo_client, mongo_db, bot_runner
     if MONGO_URL:
         mongo_client = AsyncIOMotorClient(MONGO_URL)
-        mongo_db = mongo_client.get_default_database() or mongo_client["trader2026"]
+        mongo_db = mongo_client.get_default_database()
+        if mongo_db is None:
+            mongo_db = mongo_client["trader2026"]
         await mongo_db.settings.create_index("_id")
         await mongo_db.credentials.create_index("_id")
         await mongo_db.trades.create_index("created_at_ms")
