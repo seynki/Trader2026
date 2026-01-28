@@ -804,7 +804,7 @@ async def api_bot_start(req: StartBotRequest, _: Dict[str, Any] = Depends(get_cu
 
 
 @fastapi_app.post("/api/bot/stop")
-async def api_bot_stop() -> Dict[str, Any]:
+async def api_bot_stop(_: Dict[str, Any] = Depends(get_current_user)) -> Dict[str, Any]:
     if not bot_runner:
         raise HTTPException(500, "bot not initialized")
     await bot_runner.stop()
