@@ -516,7 +516,7 @@ class BotRunner:
         await self.db.trades.update_one({"_id": doc["_id"]}, {"$set": doc}, upsert=True)
 
     async def _update_trade(self, trade_id: str, patch: Dict[str, Any]) -> None:
-        if not self.db:
+        if self.db is None:
             return
         if not trade_id:
             return
