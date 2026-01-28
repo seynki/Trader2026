@@ -367,20 +367,48 @@ export default function App() {
 
             <div className="row">
               <label className="label" style={{ flex: 1 }}>
-                <span className="label-text">Stake (% do saldo)</span>
-                <input
-                  className="input"
-                  type="number"
-                  min="0.1"
-                  max="50"
-                  step="0.1"
-                  value={stakePercent}
-                  onChange={(e) => setStakePercent(e.target.value)}
-                  disabled={botRunning}
-                  data-testid="stake-percent-input"
-                />
+                <span className="label-text">Stake</span>
+                <div className="row">
+                  <select
+                    className="input"
+                    value={stakeMode}
+                    onChange={(e) => setStakeMode(e.target.value)}
+                    disabled={botRunning}
+                    data-testid="stake-mode-select"
+                  >
+                    <option value="percent_balance">% do saldo</option>
+                    <option value="fixed">Valor fixo</option>
+                  </select>
+
+                  {stakeMode === 'fixed' ? (
+                    <input
+                      className="input"
+                      type="number"
+                      min="0.01"
+                      step="0.01"
+                      value={stakeFixed}
+                      onChange={(e) => setStakeFixed(e.target.value)}
+                      disabled={botRunning}
+                      placeholder="ex: 1.00"
+                      data-testid="stake-fixed-input"
+                    />
+                  ) : (
+                    <input
+                      className="input"
+                      type="number"
+                      min="0.1"
+                      max="50"
+                      step="0.1"
+                      value={stakePercent}
+                      onChange={(e) => setStakePercent(e.target.value)}
+                      disabled={botRunning}
+                      placeholder="ex: 1.0"
+                      data-testid="stake-percent-input"
+                    />
+                  )}
+                </div>
                 <span className="hint" data-testid="stake-hint">
-                  Recomendado manter baixo (ex: 0.5%–2%).
+                  Use % para gestão de risco automática, ou valor fixo para controle manual.
                 </span>
               </label>
 
@@ -411,6 +439,31 @@ export default function App() {
                 </div>
                 <span className="hint" data-testid="duration-hint">
                   Você escolhe valor e unidade.
+                </span>
+              </label>
+            </div>
+
+            <div className="row">
+              <label className="label" style={{ flex: 1 }}>
+                <span className="label-text">Filtro probabilístico (assertividade)</span>
+                <div className="row">
+                  <input
+                    className="input"
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="1"
+                    value={probThreshold}
+                    onChange={(e) => setProbThreshold(e.target.value)}
+                    disabled={botRunning}
+                    data-testid="prob-threshold-input"
+                  />
+                  <div className="input" style={{ display: 'flex', alignItems: 'center' }} data-testid="prob-threshold-suffix">
+                    %
+                  </div>
+                </div>
+                <span className="hint" data-testid="prob-threshold-hint">
+                  Padrão: 75%. O bot só opera quando o win-rate histórico (por mercado + extremo) estiver acima do limite.
                 </span>
               </label>
             </div>
